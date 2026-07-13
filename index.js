@@ -277,7 +277,129 @@ function runWaves() {
         if (w > 0 && delta < SETTLE_EPS) break;
     }
 }
-function buildRender() {}
+
+// --- rendering: segment culling and frontier ---
+const HEAVY_THRESH = 0.28;
+
+// Split a depositor path into held (C>0) runs, cutting at interpolated C=0 crossings.
+function cullPath(pts) {
+    const runs = [];
+    let cur = [];
+    let prev = pts[0], prevC = Cat(prev.x, prev.y);
+    if (prevC > 0) cur.push(prev);
+    for (let i = 1; i < pts.length; i++) {
+        const p = pts[i], c = Cat(p.x, p.y);
+        if ((prevC > 0) !== (c > 0)) {
+            // crossing: interpolate the C=0 point between prev and p
+            const t = prevC / (prevC - c);   // prevC>0,c<=0 or vice versa → t in (0,1]
+            const cx = prev.x + t * (p.x - prev.x), cy = prev.y + t * (p.y - prev.y);
+            if (prevC > 0) { cur.push({ x: cx, y: cy }); if (cur.length >= 2) runs.push(cur); cur = []; }
+            else { cur = [{ x: cx, y: cy }]; }
+        }
+        if (c > 0) cur.push(p);
+        prev = p; prevC = c;
+    }
+    if (cur.length >= 2) runs.push(cur);
+    // classify each run by mean CposHat
+    return runs.map(run => {
+        let sum = 0; for (const v of run) sum += CposHatAt(v.x, v.y);
+        const mean = sum / run.length;
+        return { pts: run, cls: mean >= HEAVY_THRESH ? 1 : 0 };
+    });
+}
+
+function samplePt(gx, gy) {
+    const cell = (CS - 2 * PAD) / GRID_N;
+    return { x: PAD + (gx + 0.5) * cell, y: PAD + (gy + 0.5) * cell };
+}
+
+function marchCell(x, y, v00, v10, v01, v11, lv, segs) {
+    let c = 0;
+    if (v00 >= lv) c |= 1;
+    if (v10 >= lv) c |= 2;
+    if (v11 >= lv) c |= 4;
+    if (v01 >= lv) c |= 8;
+    if (c === 0 || c === 15) return;
+    const t = (a, b) => (lv - a) / (b - a);
+    const top = () => [x + t(v00, v10), y], bottom = () => [x + t(v01, v11), y + 1];
+    const left = () => [x, y + t(v00, v01)], right = () => [x + 1, y + t(v10, v11)];
+    const add = (p, q) => segs.push([p[0], p[1], q[0], q[1]]);
+    switch (c) {
+        case 1: case 14: add(left(), top()); break;
+        case 2: case 13: add(top(), right()); break;
+        case 3: case 12: add(left(), right()); break;
+        case 4: case 11: add(right(), bottom()); break;
+        case 6: case 9: add(top(), bottom()); break;
+        case 7: case 8: add(left(), bottom()); break;
+        case 5: { const mid = (v00 + v10 + v01 + v11) / 4 >= lv; if (mid) { add(left(), top()); add(right(), bottom()); } else { add(left(), bottom()); add(top(), right()); } break; }
+        case 10: { const mid = (v00 + v10 + v01 + v11) / 4 >= lv; if (mid) { add(top(), right()); add(left(), bottom()); } else { add(left(), top()); add(right(), bottom()); } break; }
+    }
+}
+
+function chainSegments(segs, keyFn) {
+    const key = keyFn || ((x, y) => x + ',' + y);
+    const adj = new Map();
+    const addAdj = (k, si) => { if (!adj.has(k)) adj.set(k, []); adj.get(k).push(si); };
+    segs.forEach((s, si) => { addAdj(key(s[0], s[1]), si); addAdj(key(s[2], s[3]), si); });
+    const used = new Uint8Array(segs.length), chains = [];
+    for (let si = 0; si < segs.length; si++) {
+        if (used[si]) continue;
+        used[si] = 1;
+        const chain = [[segs[si][0], segs[si][1]], [segs[si][2], segs[si][3]]];
+        for (const end of [1, 0]) {
+            while (true) {
+                const tip = end ? chain[chain.length - 1] : chain[0];
+                const cands = (adj.get(key(tip[0], tip[1])) || []).filter(j => !used[j]);
+                if (!cands.length) break;
+                const j = cands[0]; used[j] = 1;
+                const s = segs[j];
+                const other = (Math.abs(s[0] - tip[0]) < 1e-9 && Math.abs(s[1] - tip[1]) < 1e-9) ? [s[2], s[3]] : [s[0], s[1]];
+                if (end) chain.push(other); else chain.unshift(other);
+            }
+        }
+        chains.push(chain);
+    }
+    return chains;
+}
+
+function chaikin(pts) {
+    if (pts.length < 3) return pts;
+    const out = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        out.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+        out.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+}
+
+// marching squares at level 0 on the C grid (C = D − E), but ONLY in contested cells —
+// those where erosion is actually present (some corner E > EROSION_EPS). Otherwise C = D
+// crosses 0 merely at the EDGE of deposit coverage, which is not a frontier. This makes the
+// frontier the true truce line (where the two armies met), and gives Erosion=Off (E≡0) an
+// empty frontier as the spec requires.
+const EROSION_EPS = 1e-4;
+function marchLevelC() {
+    const n = GRID_N, D = state.D, E = state.E, segs = [];
+    const cval = i => D[i] - E[i];
+    for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) {
+        const e00 = E[y * n + x], e10 = E[y * n + x + 1], e01 = E[(y + 1) * n + x], e11 = E[(y + 1) * n + x + 1];
+        if (e00 < EROSION_EPS && e10 < EROSION_EPS && e01 < EROSION_EPS && e11 < EROSION_EPS) continue; // uncontested cell
+        marchCell(x, y, cval(y * n + x), cval(y * n + x + 1), cval((y + 1) * n + x), cval((y + 1) * n + x + 1), 0, segs);
+    }
+    const fkey = (x, y) => x.toFixed(6) + ',' + y.toFixed(6);
+    return chainSegments(segs, fkey).map(ch => chaikin(chaikin(ch.map(gp => samplePt(gp[0], gp[1])))));
+}
+
+function buildRender() {
+    state.segments = [];
+    for (const p of state.paths) for (const seg of cullPath(p.pts)) state.segments.push(seg);
+    state.frontier = state.D ? marchLevelC() : [];
+    let held = 0;
+    if (state.D) for (let i = 0; i < state.D.length; i++) if (state.D[i] - state.E[i] > 0) held++;
+    state.heldFrac = state.D ? held / state.D.length : 0;
+}
 
 function regenerate(newSeed) {
     if (newSeed) state.masterSeed = Math.floor(Math.random() * 1e9);

@@ -191,8 +191,94 @@ function gridGrad(sampler, x, y) {
     return { gx: (sampler(x + h, y) - sampler(x - h, y)) / (2 * h), gy: (sampler(x, y + h) - sampler(x, y - h)) / (2 * h) };
 }
 
+// --- waves: two-species advection, settle to truce ---
+const DT = 1;
+const MAX_STEPS = 400;
+const STALL_EPS = 0.4;
+const SETTLE_EPS = 0.02;
+const MIN_PTS = 2;
+
+function inRegion(x, y) { return x >= PAD && x <= CS - PAD && y >= PAD && y <= CS - PAD; }
+
+function waveStarts(rng, P) {
+    const span = CS - 2 * PAD, pts = [];
+    if (ui.seeding === 0) {
+        for (let i = 0; i < P; i++) pts.push({ x: PAD + rng() * span, y: PAD + rng() * span });
+    } else if (ui.seeding === 1) {
+        const side = Math.floor(rng() * 4);
+        for (let i = 0; i < P; i++) {
+            const t = rng(), inset = PAD + rng() * span * 0.04;
+            if (side === 0) pts.push({ x: PAD + t * span, y: inset });
+            else if (side === 1) pts.push({ x: CS - inset, y: PAD + t * span });
+            else if (side === 2) pts.push({ x: PAD + t * span, y: CS - inset });
+            else pts.push({ x: inset, y: PAD + t * span });
+        }
+    } else {
+        const nBlobs = 2 + Math.floor(rng() * 3), blobs = [];
+        for (let b = 0; b < nBlobs; b++) blobs.push({ cx: PAD + rng() * span, cy: PAD + rng() * span, r: span * (0.04 + rng() * 0.06) });
+        for (let i = 0; i < P; i++) {
+            const b = blobs[Math.floor(rng() * nBlobs)];
+            const a = rng() * Math.PI * 2, rad = b.r * Math.sqrt(rng());
+            pts.push({ x: b.cx + Math.cos(a) * rad, y: b.cy + Math.sin(a) * rad });
+        }
+    }
+    return pts;
+}
+
+function advect(start, bentFn) {
+    const pts = [{ x: start.x, y: start.y }];
+    let x = start.x, y = start.y;
+    for (let step = 0; step < MAX_STEPS; step++) {
+        const k1 = bentFn(x, y);
+        const k2 = bentFn(x + 0.5 * DT * k1.vx, y + 0.5 * DT * k1.vy);
+        const nx = x + DT * k2.vx, ny = y + DT * k2.vy;
+        if (Math.hypot(nx - x, ny - y) < STALL_EPS) break;
+        x = nx; y = ny;
+        pts.push({ x, y });
+        if (!inRegion(x, y)) break;
+    }
+    return pts;
+}
+
+function sumAbs(a) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i]); return s; }
+
 // --- pipeline hooks (filled by later tasks) ---
-function runWaves() {}
+function runWaves() {
+    gridsReset();
+    gridNorm();
+    state.paths = [];
+    const maxWaves = WAVE_CAP[ui.settle];
+    const total = COUNTS[ui.count];
+    const depShare = BALANCE[ui.balance];
+    const ag = EROSION_AG[ui.erosion];
+    const Pd = Math.round(total * depShare);
+    const Pe = ag === 0 ? 0 : total - Pd;
+    let prevC = null;
+    state.wavesRun = 0;
+    for (let w = 0; w < maxWaves; w++) {
+        const before = new Float32Array(state.D.length);
+        for (let i = 0; i < before.length; i++) before[i] = state.D[i] - state.E[i];   // C before
+        // Phase 1: advect BOTH species on the frozen field (no splatting yet)
+        const depRng = seededRng((state.masterSeed + w * 9161) >>> 0);
+        const eroRng = seededRng((state.masterSeed + w * 7331) >>> 0);
+        const depStarts = waveStarts(depRng, Pd);
+        const eroStarts = Pe > 0 ? waveStarts(eroRng, Pe) : [];
+        const depPaths = [];
+        for (const s of depStarts) { const p = advect(s, depBentField); if (p.length >= MIN_PTS) depPaths.push(p); }
+        const eroPaths = [];
+        for (const s of eroStarts) { const p = advect(s, eroBentField); if (p.length >= MIN_PTS) eroPaths.push(p); }
+        // Phase 2: apply all deposits (+D) and all scour (+E), THEN smooth/normalize
+        for (const p of depPaths) { state.paths.push({ pts: p }); for (const v of p) splat(state.D, v.x, v.y, DEP_AMOUNT); }
+        for (const p of eroPaths) { for (const v of p) splat(state.E, v.x, v.y, ag * ERODE_AMOUNT); }
+        smoothGrid(state.D); smoothGrid(state.E); gridNorm();
+        state.wavesRun = w + 1;
+        // settle delta on C
+        let diff = 0, cabs = 0;
+        for (let i = 0; i < state.D.length; i++) { const c = state.D[i] - state.E[i]; diff += Math.abs(c - before[i]); cabs += Math.abs(c); }
+        const delta = diff / Math.max(cabs, 1e-9);
+        if (w > 0 && delta < SETTLE_EPS) break;
+    }
+}
 function buildRender() {}
 
 function regenerate(newSeed) {

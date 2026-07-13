@@ -15,6 +15,8 @@ meets eroded void, the truce line the arms race drew.
 Drift's introspection turned adversarial: the field still remembers itself, but now
 something is actively forgetting it.
 
+**Live maker:** https://lukaszlysakowski.github.io/attrition/
+
 ## Running
 
 Static files, no build step: serve the directory (`npx serve . --listen 3465`) and open

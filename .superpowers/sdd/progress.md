@@ -10,3 +10,4 @@
 - Two-species dynamics tests assert physically-justified directions (Fierce loses more ground than Off; eroder steering dots positive with ∇D). If one fails, it's a real signal for controller adjudication.
 
 ## Task log
+Task 1: complete (commit cd55759, verify 6/6, review clean incl browser load; byte-identical to brief, CSS byte-identical to Drift, canvas-container id correct, read-only sources untouched). Launch config attrition:3465 added by controller.

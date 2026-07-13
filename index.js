@@ -240,7 +240,6 @@ function advect(start, bentFn) {
     return pts;
 }
 
-function sumAbs(a) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i]); return s; }
 
 // --- pipeline hooks (filled by later tasks) ---
 function runWaves() {
@@ -253,7 +252,6 @@ function runWaves() {
     const ag = EROSION_AG[ui.erosion];
     const Pd = Math.round(total * depShare);
     const Pe = ag === 0 ? 0 : total - Pd;
-    let prevC = null;
     state.wavesRun = 0;
     for (let w = 0; w < maxWaves; w++) {
         const before = new Float32Array(state.D.length);

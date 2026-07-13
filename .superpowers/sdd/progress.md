@@ -1,0 +1,12 @@
+# Attrition — SDD Progress Ledger
+
+## Timeout-resilience protocol (binding)
+- Implementers: commit incrementally after each step; create task-N-report.md at task START.
+- Controller: tiny result / "session limit" = limit-killed subagent. Salvage from git first; CONTROLLER INLINE fallback with attribution.
+- Final review: fresh independent subagent (most capable model), zero deference.
+
+## Anti-overfit (binding — per Drift's build history)
+- Transcribe brief code VERBATIM. If a test fails, report DONE_WITH_CONCERNS — do NOT change production code OR test thresholds/probes to force a pass, and NEVER flip an assertion direction to match data.
+- Two-species dynamics tests assert physically-justified directions (Fierce loses more ground than Off; eroder steering dots positive with ∇D). If one fails, it's a real signal for controller adjudication.
+
+## Task log

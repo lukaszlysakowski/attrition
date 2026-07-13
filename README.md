@@ -20,9 +20,10 @@ Static files, no build step: serve the directory (`npx serve . --listen 3465`) a
 
 ## Performance
 
-A real two-species simulation, so generation is compute-heavy: in the browser a default
-render (Med count, Light settle) takes several seconds; Full settle (14 waves) longer. Lower
-Count or Settle for faster iteration.
+A real two-species simulation (depositors *and* eroders advected every wave), so generation
+is compute-heavy: in the browser a default render (Med count, Light settle) takes a few
+seconds; Fierce + Full settle (14 waves) runs longer as the arms race plays out. Lower Count
+or Settle for faster iteration.
 
 ## Controls
 

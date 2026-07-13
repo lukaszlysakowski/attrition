@@ -140,7 +140,7 @@ SVG pen passes via `svgPass(label, color, weight, paths)` — M/L-only paths:
 | Border        | ink   | 0.9    |
 | Streaks-light | ink   | 0.4    |
 | Streaks-heavy | ink   | 0.8    |
-| Frontier      | red   | 1.0    |
+| Frontier      | red   | 1.5    |
 | Signature     | ink   | 0.9    |
 
 - Canvas/SVG parity: identical geometry arrays feed both renderers.

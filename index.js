@@ -452,7 +452,7 @@ function renderAll() {
     for (const s of state.segments) if (s.cls === 1) drawPoly(s.pts);
     if (state.frontier.length) {
         stroke(RED);
-        strokeWeight(2.4);
+        strokeWeight(3.6);
         for (const pl of state.frontier) drawPoly(pl);
     }
     stroke(INK);
@@ -535,7 +535,7 @@ function buildSVG() {
     s += svgPass('Border', INK, 0.9, [borderPath]);
     s += svgPass('Streaks-light', INK, 0.4, light);
     s += svgPass('Streaks-heavy', INK, 0.8, heavy);
-    s += svgPass('Frontier', RED, 1.0, frontierPaths);
+    s += svgPass('Frontier', RED, 1.5, frontierPaths);
     s += `  <g id="Signature" inkscape:groupmode="layer" inkscape:label="Signature">\n` +
         `    <text x="${PAD}" y="${CS - PAD + 44}" font-family="monospace" font-size="26" fill="${INK}">${signatureText()}</text>\n  </g>\n`;
     s += '</svg>\n';

@@ -1,5 +1,7 @@
 # Attrition
 
+> *[Second Reading](https://github.com/lukaszlysakowski/second-reading) rereads itself, [Interference](https://github.com/lukaszlysakowski/interference) tunes itself, [Drift](https://github.com/lukaszlysakowski/drift) remembers itself — and **Attrition forgets itself**.*
+
 Two flows contest one ground. Depositors drift through a curl-noise field and lay density,
 building channels; eroders drift *toward* that density — hunting the channels — and scrub it
 away. A war of attrition: the system runs in waves until building rate meets carving rate, a

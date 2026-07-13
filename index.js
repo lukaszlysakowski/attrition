@@ -45,6 +45,10 @@ const FLOW_SPEED = 6;
 const CURL_H = 1.5;
 const DEP_AMOUNT = 1;
 const ERODE_AMOUNT = 1;
+const SLOW = 0.7;
+const DIVERT = 0.9;
+const SLOW_FLOOR = 0.15;
+const HUNT = 1.2;
 
 function makeNoise2D(seed) {
     function hash(ix, iy) {
@@ -82,6 +86,39 @@ function baseField(x, y) {
     const m = Math.hypot(vx, vy);
     if (m < 1e-9) return { vx: 0, vy: 0 };
     return { vx: (vx / m) * FLOW_SPEED, vy: (vy / m) * FLOW_SPEED };
+}
+
+// Depositors channelize on the ground they still HOLD (Cpos), like Drift but on C⁺ not raw D.
+function depBentField(x, y) {
+    const v = baseField(x, y);
+    const d = CposHatAt(x, y);
+    if (d <= 0) return v;
+    const s = Math.max(SLOW_FLOOR, 1 - SLOW * d);
+    const g = gridGrad(CposHatAt, x, y);
+    const gm = Math.hypot(g.gx, g.gy);
+    let tx = 0, ty = 0;
+    if (gm > 1e-6) {
+        const ux = -g.gy / gm, uy = g.gx / gm;      // rot90 of unit gradient (follow the contour)
+        const speed = Math.hypot(v.vx, v.vy);
+        tx = DIVERT * d * ux * speed;
+        ty = DIVERT * d * uy * speed;
+    }
+    return { vx: s * v.vx + tx, vy: s * v.vy + ty };
+}
+
+// Eroders HUNT: steer up the deposition gradient toward the channels depositors built.
+function eroBentField(x, y) {
+    const v = baseField(x, y);
+    const ag = EROSION_AG[ui.erosion];
+    if (ag === 0) return v;
+    const hd = DhatAt(x, y);
+    if (hd <= 0) return v;
+    const g = gridGrad(DhatAt, x, y);
+    const gm = Math.hypot(g.gx, g.gy);
+    if (gm <= 1e-6) return v;
+    const ux = g.gx / gm, uy = g.gy / gm;           // UP the gradient (toward more density)
+    const speed = Math.hypot(v.vx, v.vy);
+    return { vx: v.vx + HUNT * ag * hd * ux * speed, vy: v.vy + HUNT * ag * hd * uy * speed };
 }
 
 // --- grid helpers (deposition, erosion, contested field) ---

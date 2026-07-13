@@ -11,3 +11,4 @@
 
 ## Task log
 Task 1: complete (commit cd55759, verify 6/6, review clean incl browser load; byte-identical to brief, CSS byte-identical to Drift, canvas-container id correct, read-only sources untouched). Launch config attrition:3465 added by controller.
+Task 2: complete (commit 22dfd18, verify 4/4, review clean; verbatim port of Drift's curl field — divergence-free tested pre-normalization).

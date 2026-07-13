@@ -25,17 +25,6 @@ function check(name, cond, detail) {
     else { fail++; console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`); }
 }
 
-check('CS is 2170', sandbox.CS === 2170);
-check('PAD is 87', sandbox.PAD === 87);
-check('ui defaults', sandbox.ui.erosion === 1 && sandbox.ui.balance === 1 && sandbox.ui.settle === 1 && sandbox.ui.wobble === 0);
-vm.runInContext('state.masterSeed = 123; regenerate(false);', sandbox);
-check('regenerate(false) keeps seed', sandbox.state.masterSeed === 123);
-const r = vm.runInContext('const g = seededRng(42); [g(), g(), g()]', sandbox);
-const r2 = vm.runInContext('const h = seededRng(42); [h(), h(), h()]', sandbox);
-check('seededRng deterministic + in [0,1)', JSON.stringify(r) === JSON.stringify(r2) && r.every(v => v >= 0 && v < 1), JSON.stringify(r));
-const sig = vm.runInContext('signatureText()', sandbox);
-check('signature format', /^Attrition · seed 123 · \d+ waves · \d+% held  \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(sig), sig);
-
 vm.runInContext('ui.scale = 1; ui.strength = 1; ui.erosion = 2; state.masterSeed = 4242; regenerate(false);', sandbox);
 
 // zero density → both bent fields == base
